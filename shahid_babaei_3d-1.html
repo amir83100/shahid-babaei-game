@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>خیابان شهید بابایی | رانندگی سه‌بعدی</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;font-family:Tahoma,Arial,sans-serif;color:#fff}
+#game{display:block;width:100vw;height:100vh;touch-action:none}
+.hud{position:fixed;top:12px;right:12px;left:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{background:#101820d9;border:1px solid #ffffff35;border-radius:14px;padding:9px 13px;font-size:14px;box-shadow:0 3px 12px #0005}
+#title{position:fixed;top:68px;left:50%;transform:translateX(-50%);background:#101820c9;padding:8px 14px;border-radius:12px;font-weight:bold;white-space:nowrap}
+.controls{position:fixed;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:0 24px;pointer-events:none}
+button{pointer-events:auto;border:1px solid #ffffff70;background:#142433d9;color:white;border-radius:18px;font-size:26px;width:78px;height:68px;touch-action:none}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#07111dcc;text-align:center;padding:25px}
+.card{max-width:340px;background:#142433;border:1px solid #ffffff44;border-radius:20px;padding:24px}
+.card h2{margin-top:0}.card p{line-height:1.8;color:#d5e1ea}
+#start{width:auto;height:auto;padding:13px 28px;font-size:17px;background:#087fbd}
+.small{font-size:12px;color:#b9c9d5}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud">
+ <div class="pill">مسافت: <b id="dist">۰</b> / ۲۰۰۰ متر</div>
+ <div class="pill">سرعت: <b id="speed">۰</b> km/h</div>
+</div>
+<div id="title">خیابان شهید بابایی</div>
+<div class="controls">
+ <button id="left" aria-label="چپ">◀</button>
+ <button id="right" aria-label="راست">▶</button>
+</div>
+<div id="msg">
+ <div class="card">
+  <h2 id="headline">رانندگی سه‌بعدی</h2>
+  <p id="description">به خیابان شهید بابایی خوش آمدی! با دکمه‌های چپ و راست یا کلیدهای جهت‌دار رانندگی کن و ۲ کیلومتر مسیر را کامل کن.</p>
+  <button id="start">شروع بازی</button>
+  <p class="small">نسخه آزمایشی سه‌بعدی — بدون نیاز به دانلود برنامه جانبی</p>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const distEl=document.getElementById('dist'),speedEl=document.getElementById('speed'),msg=document.getElementById('msg');
+let W=0,H=0,dpr=1,playing=false,done=false,distance=0,steer=0,carX=0,last=0,roadScroll=0;
+const maxDist=2000;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const fa=n=>Math.round(n).toLocaleString('fa-IR');
+function poly(points,fill){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+function line(x1,y1,x2,y2,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function project(z){const horizon=H*.37;const t=1-z;return {y:horizon+t*t*(H-horizon),half:W*(.045+t*.43),scale:.18+t*1.2}}
+function tree(x,y,s){ctx.fillStyle='#352619';ctx.fillRect(x-s*.09,y-s*.05,s*.18,s*.55);ctx.fillStyle='#174d2c';ctx.beginPath();ctx.arc(x,y-s*.25,s*.42,0,Math.PI*2);ctx.fill();ctx.fillStyle='#23663a';ctx.beginPath();ctx.arc(x-s*.12,y-s*.37,s*.27,0,Math.PI*2);ctx.fill()}
+function draw(){
+ const sky=ctx.createLinearGradient(0,0,0,H*.5);sky.addColorStop(0,'#65b8ed');sky.addColorStop(1,'#d7edee');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant hills
+ poly([[0,H*.42],[W*.12,H*.31],[W*.25,H*.4],[W*.42,H*.29],[W*.58,H*.4],[W*.78,H*.3],[W,H*.4],[W,H*.55],[0,H*.55]],'#789b75');
+ ctx.fillStyle='#6d9e55';ctx.fillRect(0,H*.4,W,H*.6);
+ const horizon=H*.37;
+ // road surface
+ const near=project(1),far=project(0);
+ poly([[W/2-far.half,horizon],[W/2+far.half,horizon],[W/2+near.half,H],[W/2-near.half,H]],'#45494d');
+ // shoulders
+ poly([[0,horizon],[W/2-far.half,horizon],[W/2-near.half,H],[0,H]],'#b7aa83');
+ poly([[W/2+far.half,horizon],[W,horizon],[W,H],[W/2+near.half,H]],'#b7aa83');
+ // road side edge lines
+ line(W/2-far.half,horizon,W/2-near.half,H,'#f4f0d8',3);
+ line(W/2+far.half,horizon,W/2+near.half,H,'#f4f0d8',3);
+ // dashed center line in perspective
+ for(let i=0;i<16;i++){
+   let z=((i/16+roadScroll)%1),p=project(z),p2=project(Math.min(1,z+.025));
+   line(W/2,p.y,W/2,p2.y,'#f5edc9',Math.max(1,4*p.scale));
+ }
+ // roadside dashed markers
+ for(let side of [-1,1]){
+  for(let i=0;i<13;i++){
+   let z=((i/13+roadScroll*.75)%1),p=project(z),x=W/2+side*p.half*1.22;
+   if(p.y>horizon+2){tree(x,p.y,Math.max(5,24*p.scale))}
+  }
+ }
+ // sign board
+ const signY=H*.42, signX=W*.13;
+ ctx.fillStyle='#ddd';ctx.fillRect(signX,signY,4,75);
+ ctx.fillStyle='#17633a';ctx.fillRect(signX-42,signY-32,112,38);
+ ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(signX-42,signY-32,112,38);
+ ctx.fillStyle='white';ctx.font='bold 10px Tahoma';ctx.textAlign='center';ctx.fillText('شهید بابایی',signX+14,signY-9);
+ // car shadow and 3d-ish model
+ const cx=W/2+carX*W*.27, cy=H*.82, cw=Math.min(W*.22,112), ch=cw*.88;
+ ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(cx,cy+ch*.25,cw*.62,ch*.18,0,0,Math.PI*2);ctx.fill();
+ // wheels
+ ctx.fillStyle='#17191b';ctx.fillRect(cx-cw*.53,cy-ch*.05,cw*.18,ch*.42);ctx.fillRect(cx+cw*.35,cy-ch*.05,cw*.18,ch*.42);
+ // car body
+ poly([[cx-cw*.5,cy+ch*.18],[cx-cw*.44,cy-ch*.22],[cx-cw*.25,cy-ch*.53],[cx+cw*.25,cy-ch*.53],[cx+cw*.44,cy-ch*.22],[cx+cw*.5,cy+ch*.18],[cx+cw*.38,cy+ch*.35],[cx-cw*.38,cy+ch*.35]],'#c8292f');
+ poly([[cx-cw*.29,cy-ch*.22],[cx-cw*.17,cy-ch*.46],[cx+cw*.17,cy-ch*.46],[cx+cw*.29,cy-ch*.22]],'#9ed5e6');
+ poly([[cx-cw*.42,cy-ch*.17],[cx+cw*.42,cy-ch*.17],[cx+cw*.45,cy+ch*.13],[cx-cw*.45,cy+ch*.13]],'#e13b40');
+ line(cx-cw*.42,cy+ch*.12,cx+cw*.42,cy+ch*.12,'#7e171d',3);
+ ctx.fillStyle='#fff0b0';ctx.fillRect(cx-cw*.39,cy+ch*.12,cw*.13,ch*.07);ctx.fillRect(cx+cw*.26,cy+ch*.12,cw*.13,ch*.07);
+ ctx.fillStyle='#7c1018';ctx.fillRect(cx-cw*.4,cy+ch*.26,cw*.15,ch*.07);ctx.fillRect(cx+cw*.25,cy+ch*.26,cw*.15,ch*.07);
+}
+function frame(t){
+ if(!last)last=t;let dt=Math.min((t-last)/1000,.05);last=t;
+ if(playing&&!done){
+  const speed=85;distance=Math.min(maxDist,distance+speed*dt/3.6);roadScroll=(roadScroll+dt*.22)%1;
+  carX=Math.max(-.78,Math.min(.78,carX+steer*dt*1.5));
+  distEl.textContent=fa(distance);speedEl.textContent=fa(speed);
+  if(distance>=maxDist){done=true;playing=false;document.getElementById('headline').textContent='آفرین! مسیر کامل شد';document.getElementById('description').textContent='تو ۲ کیلومتر خیابان شهید بابایی را طی کردی.';document.getElementById('start').textContent='شروع دوباره';msg.style.display='flex'}
+ }else if(!playing){roadScroll=(roadScroll+dt*.05)%1}
+ draw();requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
+function start(){distance=0;carX=0;roadScroll=0;done=false;playing=true;msg.style.display='none';document.getElementById('headline').textContent='رانندگی سه‌بعدی';document.getElementById('start').textContent='شروع بازی'}
+document.getElementById('start').addEventListener('click',start);
+function bind(id,val){let b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();steer=val});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>{if(steer===val)steer=0}))}
+bind('left',-1);bind('right',1);
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))steer=-1;if(['ArrowRight','d','D'].includes(e.key))steer=1});
+addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','a','A','d','D'].includes(e.key))steer=0});
+})();
+</script>
+</body></html>
